@@ -1,21 +1,152 @@
+import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
-import { studentCourses } from '@/lib/mockData';
-import { FileBarChart, TrendingUp, AlertCircle } from 'lucide-react';
+import { studentCourses, sessionHistory, FACULTY_INFO } from '@/lib/mockData';
+import { FileBarChart, TrendingUp, AlertCircle, Download } from 'lucide-react';
+
+const MONTH_NAMES = [
+  'January', 'February', 'March', 'April', 'May', 'June',
+  'July', 'August', 'September', 'October', 'November', 'December',
+];
+
+function csvEscape(value: string | number): string {
+  const s = String(value);
+  return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
 
 export function AttendanceReports() {
-  const { students, checkIns } = useApp();
+  const { students, checkIns, pushToast } = useApp();
+
+  const availableMonths = useMemo(() => {
+    const months = new Set(sessionHistory.map((h) => h.date.slice(0, 7)));
+    return Array.from(months).sort().reverse();
+  }, []);
+
+  const [selectedMonth, setSelectedMonth] = useState(availableMonths[0] ?? '');
+
+  const monthSessions = useMemo(
+    () => sessionHistory.filter((h) => h.date.slice(0, 7) === selectedMonth),
+    [selectedMonth]
+  );
+
+  const monthLabel = selectedMonth
+    ? `${MONTH_NAMES[Number(selectedMonth.slice(5, 7)) - 1]} ${selectedMonth.slice(0, 4)}`
+    : 'No data';
+
+  const monthSessionsCount = monthSessions.length;
+  const monthAvgPct =
+    monthSessionsCount > 0
+      ? Math.round(
+          (monthSessions.reduce((sum, h) => sum + (h.present / h.totalStudents) * 100, 0) /
+            monthSessionsCount)
+        )
+      : 0;
+
+  const downloadMonthlyCsv = () => {
+    if (monthSessionsCount === 0) {
+      pushToast('No sessions recorded for the selected month', 'warning');
+      return;
+    }
+
+    const lines: string[] = [];
+    lines.push(['Monthly Attendance Report', monthLabel].map(csvEscape).join(','));
+    lines.push(['Course', 'CS402 - Distributed Systems'].map(csvEscape).join(','));
+    lines.push(['Faculty', `${FACULTY_INFO.name} (${FACULTY_INFO.id})`].map(csvEscape).join(','));
+    lines.push(['Generated On', new Date().toISOString().slice(0, 10)].map(csvEscape).join(','));
+    lines.push('');
+
+    lines.push('Session Summary');
+    lines.push(
+      ['Date', 'Time', 'Room', 'Total Students', 'Present', 'Absent', 'Attendance %'].map(csvEscape).join(',')
+    );
+    for (const h of monthSessions) {
+      lines.push(
+        [h.date, h.time, `Room ${h.room}`, h.totalStudents, h.present, h.absent, `${Math.round((h.present / h.totalStudents) * 100)}%`]
+          .map(csvEscape)
+          .join(',')
+      );
+    }
+    lines.push(
+      ['Total', '', '', '', '', '', `${monthAvgPct}%`].map(csvEscape).join(',')
+    );
+    lines.push('');
+
+    lines.push('Student Summary');
+    lines.push(
+      ['Roll No', 'Student Name', 'Overall Attendance %', 'Status'].map(csvEscape).join(',')
+    );
+    for (const s of students) {
+      lines.push(
+        [s.rollNo, s.name, `${s.attendancePct}%`, s.attendancePct < 75 ? 'At Risk' : 'Good Standing']
+          .map(csvEscape)
+          .join(',')
+      );
+    }
+
+    const blob = new Blob([lines.join('\n')], { type: 'text/csv;charset=utf-8' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `attendance-report-${selectedMonth}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+    pushToast(`Monthly report for ${monthLabel} downloaded`, 'success');
+  };
 
   const presentIds = new Set(checkIns.map((c) => c.studentId));
 
   return (
     <div className="mx-auto max-w-[1400px] px-4 py-4 sm:px-6 sm:py-6">
-      <div className="mb-5 flex items-center gap-3">
-        <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#1e3a8a]">
-          <FileBarChart className="h-5 w-5 text-white" />
+      <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex items-center gap-3">
+          <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[#1e3a8a]">
+            <FileBarChart className="h-5 w-5 text-white" />
+          </div>
+          <div>
+            <h2 className="text-lg font-bold text-slate-800">Attendance Reports</h2>
+            <p className="text-sm text-slate-500">Subject-wise and student-wise attendance analytics</p>
+          </div>
         </div>
-        <div>
-          <h2 className="text-lg font-bold text-slate-800">Attendance Reports</h2>
-          <p className="text-sm text-slate-500">Subject-wise and student-wise attendance analytics</p>
+        <div className="flex items-center gap-2">
+          <select
+            value={selectedMonth}
+            onChange={(e) => setSelectedMonth(e.target.value)}
+            className="h-9 rounded-md border border-slate-300 bg-white px-3 text-sm font-medium text-slate-700 shadow-sm focus:border-[#1e3a8a] focus:outline-none focus:ring-1 focus:ring-[#1e3a8a]"
+          >
+            {availableMonths.map((m) => (
+              <option key={m} value={m}>
+                {MONTH_NAMES[Number(m.slice(5, 7)) - 1]} {m.slice(0, 4)}
+              </option>
+            ))}
+          </select>
+          <button
+            onClick={downloadMonthlyCsv}
+            disabled={monthSessionsCount === 0}
+            className="flex h-9 items-center gap-2 rounded-md bg-[#1e3a8a] px-4 text-sm font-semibold text-white shadow-sm transition hover:bg-[#1c3477] focus:outline-none focus:ring-2 focus:ring-[#1e3a8a] focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            <Download className="h-4 w-4" />
+            Download CSV
+          </button>
+        </div>
+      </div>
+
+      <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">
+        <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-sm">
+          <p className="text-xs text-slate-400">Report Month</p>
+          <p className="text-sm font-bold text-slate-800">{monthLabel}</p>
+        </div>
+        <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-sm">
+          <p className="text-xs text-slate-400">Sessions Held</p>
+          <p className="text-sm font-bold text-slate-800">{monthSessionsCount}</p>
+        </div>
+        <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-sm">
+          <p className="text-xs text-slate-400">Average Attendance</p>
+          <p className={`text-sm font-bold ${monthAvgPct >= 75 ? 'text-emerald-600' : monthAvgPct >= 65 ? 'text-amber-600' : 'text-rose-600'}`}>
+            {monthAvgPct}%
+          </p>
+        </div>
+        <div className="rounded-lg border border-slate-300 bg-white px-4 py-3 shadow-sm">
+          <p className="text-xs text-slate-400">Students Tracked</p>
+          <p className="text-sm font-bold text-slate-800">{students.length}</p>
         </div>
       </div>
 
