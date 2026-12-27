@@ -1,7 +1,9 @@
 import { useMemo, useState } from 'react';
 import { useApp } from '@/lib/store';
 import { studentCourses, sessionHistory, FACULTY_INFO } from '@/lib/mockData';
-import { FileBarChart, TrendingUp, AlertCircle, Download } from 'lucide-react';
+import { StudentHistoryDrawer } from '@/components/StudentHistoryDrawer';
+import type { Student } from '@/lib/types';
+import { FileBarChart, TrendingUp, AlertCircle, Download, ChevronRight } from 'lucide-react';
 
 const MONTH_NAMES = [
   'January', 'February', 'March', 'April', 'May', 'June',
@@ -14,7 +16,7 @@ function csvEscape(value: string | number): string {
 }
 
 export function AttendanceReports() {
-  const { students, checkIns, pushToast } = useApp();
+  const { students, checkIns, exemptions, pushToast } = useApp();
 
   const availableMonths = useMemo(() => {
     const months = new Set(sessionHistory.map((h) => h.date.slice(0, 7)));
@@ -22,6 +24,7 @@ export function AttendanceReports() {
   }, []);
 
   const [selectedMonth, setSelectedMonth] = useState(availableMonths[0] ?? '');
+  const [selectedStudent, setSelectedStudent] = useState<Student | null>(null);
 
   const monthSessions = useMemo(
     () => sessionHistory.filter((h) => h.date.slice(0, 7) === selectedMonth),
@@ -216,9 +219,19 @@ export function AttendanceReports() {
               {students.map((s) => {
                 const present = presentIds.has(s.id);
                 return (
-                  <tr key={s.id} className="border-b border-slate-100">
+                  <tr
+                    key={s.id}
+                    onClick={() => setSelectedStudent(s)}
+                    className="cursor-pointer border-b border-slate-100 transition hover:bg-blue-50/50"
+                    title="View attendance history"
+                  >
                     <td className="px-5 py-3 font-mono text-xs text-slate-500">{s.rollNo}</td>
-                    <td className="px-5 py-3 font-medium text-slate-700">{s.name}</td>
+                    <td className="px-5 py-3 font-medium text-slate-700">
+                      <span className="flex items-center gap-1">
+                        {s.name}
+                        <ChevronRight className="h-3.5 w-3.5 text-slate-300" />
+                      </span>
+                    </td>
                     <td className="px-5 py-3">
                       <span className={`rounded px-2 py-1 text-xs font-bold ${
                         s.attendancePct >= 75 ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-200'
@@ -247,6 +260,16 @@ export function AttendanceReports() {
           </table>
         </div>
       </div>
+
+      {selectedStudent && (
+        <StudentHistoryDrawer
+          student={selectedStudent}
+          monthSessions={monthSessions}
+          monthLabel={monthLabel}
+          exemptions={exemptions}
+          onClose={() => setSelectedStudent(null)}
+        />
+      )}
     </div>
   );
 }
