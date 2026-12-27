@@ -267,6 +267,7 @@ export function AttendanceReports() {
           monthSessions={monthSessions}
           monthLabel={monthLabel}
           exemptions={exemptions}
+          course="CS402 - Distributed Systems"
           onClose={() => setSelectedStudent(null)}
         />
       )}

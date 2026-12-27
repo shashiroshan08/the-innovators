@@ -1,12 +1,14 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
+import { supabase } from '@/lib/supabase';
 import type { Student, SessionHistoryRecord, Exemption } from '@/lib/types';
-import { X, CalendarDays, Clock, MapPin, AlertCircle, CheckCircle2, XCircle, ShieldCheck } from 'lucide-react';
+import { X, CalendarDays, Clock, MapPin, AlertCircle, CheckCircle2, XCircle, ShieldCheck, MailWarning, Loader2 } from 'lucide-react';
 
 interface Props {
   student: Student;
   monthSessions: SessionHistoryRecord[];
   monthLabel: string;
   exemptions: Exemption[];
+  course: string;
   onClose: () => void;
 }
 
@@ -26,7 +28,7 @@ function formatDate(iso: string): string {
   });
 }
 
-export function StudentHistoryDrawer({ student, monthSessions, monthLabel, exemptions, onClose }: Props) {
+export function StudentHistoryDrawer({ student, monthSessions, monthLabel, exemptions, course, onClose }: Props) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
@@ -76,6 +78,36 @@ export function StudentHistoryDrawer({ student, monthSessions, monthLabel, exemp
     .map((p) => p[0])
     .slice(0, 2)
     .join('');
+
+  const [sendingWarning, setSendingWarning] = useState(false);
+  const [warningSent, setWarningSent] = useState(false);
+
+  const sendWarning = async () => {
+    if (sendingWarning || warningSent) return;
+    setSendingWarning(true);
+    try {
+      const { data, error } = await supabase.functions.invoke('send-attendance-warning', {
+        body: {
+          studentId: student.id,
+          rollNo: student.rollNo,
+          studentName: student.name,
+          studentEmail: `${student.rollNo.toLowerCase()}@university.edu`,
+          attendancePct: student.attendancePct,
+          course,
+          reportMonth: monthLabel,
+        },
+      });
+      if (error) throw new Error(error.message);
+      if (!data || typeof data.ok !== 'boolean' || !data.ok) {
+        throw new Error(typeof data?.error === 'string' ? data.error : 'Unexpected response');
+      }
+      setWarningSent(true);
+    } catch {
+      setWarningSent(false);
+    } finally {
+      setSendingWarning(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-50">
@@ -129,11 +161,36 @@ export function StudentHistoryDrawer({ student, monthSessions, monthLabel, exemp
           </div>
 
           {student.attendancePct < 75 && (
-            <div className="mb-4 flex items-center gap-2 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
-              <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
-              <p className="text-xs font-medium text-rose-700">
-                Below the 75% requirement — this student is at risk.
-              </p>
+            <div className="mb-4 rounded-lg border border-rose-200 bg-rose-50 px-4 py-3">
+              <div className="flex items-center gap-2">
+                <AlertCircle className="h-4 w-4 shrink-0 text-rose-600" />
+                <p className="text-xs font-medium text-rose-700">
+                  Below the 75% requirement — this student is at risk.
+                </p>
+              </div>
+              <button
+                onClick={sendWarning}
+                disabled={sendingWarning || warningSent}
+                className={`mt-3 flex w-full items-center justify-center gap-2 rounded-md px-4 py-2 text-xs font-semibold transition focus:outline-none focus:ring-2 focus:ring-rose-500 focus:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-60 ${
+                  warningSent
+                    ? 'bg-emerald-50 text-emerald-700 ring-1 ring-emerald-300'
+                    : 'bg-rose-600 text-white hover:bg-rose-700'
+                }`}
+              >
+                {sendingWarning ? (
+                  <>
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" /> Sending warning email...
+                  </>
+                ) : warningSent ? (
+                  <>
+                    <CheckCircle2 className="h-3.5 w-3.5" /> Warning email sent
+                  </>
+                ) : (
+                  <>
+                    <MailWarning className="h-3.5 w-3.5" /> Send Attendance Warning Email
+                  </>
+                )}
+              </button>
             </div>
           )}
 

@@ -1,0 +1,9 @@
+{
+  "projectId": "70216200",
+  "functions": {
+    "send-attendance-warning": {
+      "hasChanged": false,
+      "hash": "34dcb360965d04a7ef5d778da2b0625326bef6a554babe647bb94a2628c064b9"
+    }
+  }
+}
